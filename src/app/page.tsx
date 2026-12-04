@@ -41,7 +41,7 @@ export default async function HomePage() {
   const featured = await listCatalogProducts({
     sort: "featured",
     page: 1,
-    limit: 12,
+    limit: 20,
   });
   const catalogLink = "/kategori/gunluk";
 

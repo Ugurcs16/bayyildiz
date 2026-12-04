@@ -1,6 +1,6 @@
 import type { CatalogProduct } from "@/lib/products-normalizer";
 
-const HOME_FEATURED_LIMIT = 12;
+const HOME_FEATURED_LIMIT = 20;
 
 function featuredScore(p: CatalogProduct): number {
   let score = 0;
@@ -12,7 +12,7 @@ function featuredScore(p: CatalogProduct): number {
   return score;
 }
 
-/** Ana sayfa vitrini: stoklu ve görselli ürünler önce, en fazla 12 adet. */
+/** Ana sayfa vitrini: stoklu ve görselli ürünler önce, en fazla 20 adet. */
 export function pickHomeFeaturedProducts(
   products: CatalogProduct[],
   limit = HOME_FEATURED_LIMIT,
