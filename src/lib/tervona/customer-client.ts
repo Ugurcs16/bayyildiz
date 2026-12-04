@@ -300,6 +300,11 @@ export type TervonaCheckoutStatusResponse = {
   fulfillmentStatus: string;
   amount: number;
   currency: string;
+  /**
+   * True when the same unpaid card order may call initialize again.
+   * False when paid, cancelled, havale, or a collected payment is under manual review.
+   */
+  canRetryPayment?: boolean;
   bankTransfer?: TervonaBankTransferPayload;
 };
 

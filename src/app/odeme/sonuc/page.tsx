@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CartClearOnPaid } from "@/components/checkout/CartClearOnPaid";
 import { HavalePendingPanel } from "@/components/checkout/HavalePendingPanel";
+import { RetryPaymentButton } from "@/components/checkout/RetryPaymentButton";
 import { loadCheckoutResult } from "@/lib/checkout/load-result";
 import { SITE_NAME, WHATSAPP_NUMBER } from "@/lib/constants";
 import { hasCustomerSessionCookie } from "@/lib/customer/session-cookie";
@@ -34,6 +35,13 @@ export default async function PaymentResultPage({
   });
   const signedIn = await hasCustomerSessionCookie();
   const kind = result.kind;
+  const canRetry =
+    Boolean(result.canRetryPayment) &&
+    Boolean(result.orderId) &&
+    kind !== "paid" &&
+    kind !== "awaiting_transfer" &&
+    kind !== "manual_review" &&
+    kind !== "unknown";
 
   const wa = buildWhatsAppUrl(
     result.orderNumber
@@ -51,10 +59,16 @@ export default async function PaymentResultPage({
     body =
       "Ödemeniz başarıyla alındı. Siparişiniz hazırlanmaya başlayacak. Onay e-postası veya SMS kısa süre içinde iletilebilir.";
     accent = "border-emerald-200/80 bg-emerald-50/70";
+  } else if (kind === "manual_review") {
+    title = "Ödemeniz inceleniyor";
+    body =
+      "Kart ödemeniz manuel incelemede olabilir. Lütfen tekrar ödeme yapmayın; çift tahsilat riski oluşabilir. Durum netleşene kadar bekleyin veya bizimle iletişime geçin.";
+    accent = "border-amber-200/80 bg-amber-50/60";
   } else if (kind === "failed") {
     title = "Ödeme tamamlanamadı";
-    body =
-      "Siparişiniz için ödeme başarıyla alınamadı. Kartınızdan tahsilat yapılmış gibi görünmez; emin değilseniz bankanızla veya bizimle iletişime geçebilirsiniz.";
+    body = canRetry
+      ? "Siparişiniz için ödeme başarıyla alınamadı. Aynı sipariş üzerinden ödemeyi tekrar deneyebilirsiniz; yeni sipariş oluşturulmaz."
+      : "Siparişiniz için ödeme alınamadı ve bu siparişte yeni bir kart ödemesi başlatılamıyor. Emin değilseniz bankanızla veya bizimle iletişime geçebilirsiniz.";
     accent = "border-red-200/80 bg-red-50/70";
   } else if (kind === "awaiting_transfer") {
     title = "Ödeme bekleniyor";
@@ -63,8 +77,9 @@ export default async function PaymentResultPage({
     accent = "border-amber-200/80 bg-amber-50/60";
   } else if (kind === "pending") {
     title = "Ödeme kontrol ediliyor";
-    body =
-      "Ödeme onayı henüz tamamlanmamış olabilir. Birkaç dakika içinde sipariş durumunuz güncellenebilir. Lütfen şu an başarı olarak değerlendirmeyin.";
+    body = canRetry
+      ? "Ödeme onayı henüz tamamlanmamış veya işlem yarıda kalmış olabilir. Bu durum başarılı ödeme değildir. Aynı siparişle ödemeyi tekrar deneyebilirsiniz."
+      : "Ödeme onayı henüz tamamlanmamış olabilir. Lütfen şu an başarı olarak değerlendirmeyin; tekrar ödeme başlatmadan sipariş durumunu kontrol edin.";
     accent = "border-amber-200/80 bg-amber-50/60";
   } else {
     title = "Ödeme durumu doğrulanamadı";
@@ -78,6 +93,12 @@ export default async function PaymentResultPage({
     Boolean(result.orderNumber) &&
     Boolean(result.bankTransfer);
 
+  const showSupport =
+    kind === "failed" ||
+    kind === "unknown" ||
+    kind === "manual_review" ||
+    (kind === "pending" && !canRetry);
+
   return (
     <article className="mx-auto w-full max-w-lg px-4 py-14 sm:px-6 sm:py-20">
       <CartClearOnPaid
@@ -90,38 +111,39 @@ export default async function PaymentResultPage({
           instructions={result.bankTransfer}
         />
       ) : (
-      <div className={`rounded-2xl border px-5 py-6 sm:px-6 sm:py-7 ${accent}`}>
-        <p className="text-[0.65rem] font-semibold uppercase tracking-wider text-[var(--color-taupe-muted)]">
-          Ödeme sonucu
-        </p>
-        <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-[var(--color-espresso)] sm:text-3xl">
-          {title}
-        </h1>
-        <p className="mt-4 text-sm leading-relaxed text-[var(--color-anthracite-soft)] sm:text-base">
-          {body}
-        </p>
-        {result.orderNumber && kind !== "unknown" ? (
-          <p className="mt-5 text-sm text-[var(--color-anthracite)]">
-            Sipariş referansı:{" "}
-            <span className="font-semibold tabular-nums text-[var(--color-espresso)]">
-              {result.orderNumber}
-            </span>
+        <div className={`rounded-2xl border px-5 py-6 sm:px-6 sm:py-7 ${accent}`}>
+          <p className="text-[0.65rem] font-semibold uppercase tracking-wider text-[var(--color-taupe-muted)]">
+            Ödeme sonucu
           </p>
-        ) : null}
-      </div>
+          <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-[var(--color-espresso)] sm:text-3xl">
+            {title}
+          </h1>
+          <p className="mt-4 text-sm leading-relaxed text-[var(--color-anthracite-soft)] sm:text-base">
+            {body}
+          </p>
+          {result.orderNumber && kind !== "unknown" ? (
+            <p className="mt-5 text-sm text-[var(--color-anthracite)]">
+              Sipariş referansı:{" "}
+              <span className="font-semibold tabular-nums text-[var(--color-espresso)]">
+                {result.orderNumber}
+              </span>
+            </p>
+          ) : null}
+        </div>
       )}
 
       <div className="mt-8 flex flex-col gap-3">
-        {kind === "failed" ? (
-          <Link href="/odeme" className={primaryButtonClass()}>
-            Ödemeye geri dön
-          </Link>
+        {canRetry && result.orderId ? (
+          <RetryPaymentButton
+            orderId={result.orderId}
+            orderNumber={result.orderNumber}
+          />
         ) : null}
 
         {signedIn && kind !== "unknown" ? (
           <Link
             href="/hesabim/siparisler"
-            className={kind === "failed" ? secondaryButtonClass() : primaryButtonClass()}
+            className={canRetry ? secondaryButtonClass() : primaryButtonClass()}
           >
             Siparişlerim
           </Link>
@@ -130,13 +152,15 @@ export default async function PaymentResultPage({
         <Link
           href="/"
           className={
-            kind === "failed" || signedIn ? secondaryButtonClass() : primaryButtonClass()
+            canRetry || signedIn || showSupport
+              ? secondaryButtonClass()
+              : primaryButtonClass()
           }
         >
           Ana Sayfa
         </Link>
 
-        {kind === "failed" || kind === "unknown" ? (
+        {showSupport ? (
           <a
             href={wa}
             target="_blank"

@@ -10,9 +10,9 @@ import {
 } from "@/lib/tervona/customer-client";
 import { readCheckoutAccessCookie } from "@/lib/checkout/cookies";
 import {
-  checkoutViewKindFromPaymentStatus,
   guestLookupMatchesCookie,
   isOrderUuid,
+  refineCheckoutViewKind,
   sanitizeOrderLookup,
   type CheckoutViewKind,
 } from "@/lib/checkout/result-state";
@@ -27,6 +27,9 @@ export type CheckoutResultView = {
   orderNumber?: string;
   amount?: number;
   currency?: string;
+  paymentStatus?: string;
+  /** Same unpaid card order may call initialize again. */
+  canRetryPayment?: boolean;
   /** Present only when Tervona returns bank instructions — never invented locally. */
   bankTransfer?: TervonaBankTransferInstructions;
 };
@@ -121,16 +124,20 @@ function readBankTransfer(
 
 function viewFromStatus(row: TervonaCheckoutStatusResponse): CheckoutResultView {
   const bankTransfer = readBankTransfer(row);
-  let kind = checkoutViewKindFromPaymentStatus(row.paymentStatus);
-  if (bankTransfer && kind === "pending") {
-    kind = "awaiting_transfer";
-  }
+  const canRetryPayment = row.canRetryPayment === true;
+  const kind = refineCheckoutViewKind({
+    paymentStatus: row.paymentStatus,
+    canRetryPayment,
+    hasBankTransfer: Boolean(bankTransfer),
+  });
   return {
     kind,
     orderId: row.orderId,
     orderNumber: row.orderNumber,
     amount: row.amount,
     currency: row.currency,
+    paymentStatus: row.paymentStatus,
+    canRetryPayment,
     bankTransfer,
   };
 }

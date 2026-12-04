@@ -219,6 +219,7 @@ export function parseInitializeBody(
     body.grandTotal !== undefined ||
     body.currency !== undefined ||
     body.paymentStatus !== undefined ||
+    body.status !== undefined ||
     body.identityNumber !== undefined ||
     body.tckn !== undefined ||
     body.tcKimlikNo !== undefined

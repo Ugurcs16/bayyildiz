@@ -28,6 +28,7 @@ import type { CheckoutPlaceInput } from "@/lib/checkout/parse";
 
 export function checkoutErrorResponse(error: unknown): NextResponse {
   if (error instanceof TervonaCustomerError) {
+    const remote = (error.remoteMessage ?? "").toLowerCase();
     if (error.status === 409 && error.code === "INSUFFICIENT_STOCK") {
       return bffJson(
         {
@@ -49,8 +50,17 @@ export function checkoutErrorResponse(error: unknown): NextResponse {
         409,
       );
     }
-    if (error.status === 400) {
-      const remote = (error.remoteMessage ?? "").toLowerCase();
+    if (error.status === 400 || error.status === 409) {
+      if (remote.includes("manual review")) {
+        return bffJson(
+          {
+            error:
+              "Ödemeniz manuel incelemede. Lütfen tekrar ödeme yapmayın; gerekirse bizimle iletişime geçin.",
+            code: "PAYMENT_MANUAL_REVIEW",
+          },
+          409,
+        );
+      }
       if (remote.includes("already in progress")) {
         return bffJson(
           {
@@ -60,7 +70,34 @@ export function checkoutErrorResponse(error: unknown): NextResponse {
           409,
         );
       }
-      return bffJson({ error: CUSTOMER_MESSAGES.invalidInput }, 400);
+      if (remote.includes("not payable") || remote.includes("order is not payable")) {
+        return bffJson(
+          {
+            error:
+              "Bu sipariş için şu an yeni bir kart ödemesi başlatılamıyor. Sipariş durumunu kontrol edin veya bizimle iletişime geçin.",
+            code: "PAYMENT_NOT_RETRYABLE",
+          },
+          409,
+        );
+      }
+      if (
+        error.code === "COUPON_INVALID" ||
+        error.code === "COUPON_NOT_APPLICABLE" ||
+        remote.includes("coupon")
+      ) {
+        return bffJson(
+          {
+            error:
+              error.remoteMessage?.trim() ||
+              "İndirim kodu bu sipariş için geçerli değil.",
+            code: error.code ?? "COUPON_INVALID",
+          },
+          400,
+        );
+      }
+      if (error.status === 400) {
+        return bffJson({ error: CUSTOMER_MESSAGES.invalidInput }, 400);
+      }
     }
     if (error.status === 429) {
       return bffJson({ error: CUSTOMER_MESSAGES.tooMany }, 429);
@@ -88,28 +125,36 @@ export function checkoutErrorResponse(error: unknown): NextResponse {
         409,
       );
     }
-    if (
-      error.status === 400 &&
-      (error.code === "COUPON_INVALID" ||
-        error.code === "COUPON_NOT_APPLICABLE" ||
-        (error.remoteMessage ?? "").toLowerCase().includes("coupon"))
-    ) {
+    if (error.status === 504 || remote.includes("timeout")) {
       return bffJson(
         {
           error:
-            error.remoteMessage?.trim() ||
-            "İndirim kodu bu sipariş için geçerli değil.",
-          code: error.code ?? "COUPON_INVALID",
+            "Bağlantı zaman aşımına uğradı. Ödeme alınmadıysa biraz sonra tekrar deneyebilirsiniz.",
+          code: "PROVIDER_TIMEOUT",
         },
-        400,
+        504,
       );
     }
-    return bffJson(
-      { error: CUSTOMER_MESSAGES.unavailable },
-      error.status >= 500 ? error.status : 503,
-    );
+    if (error.status >= 500) {
+      return bffJson(
+        {
+          error:
+            "Ödeme sağlayıcısında geçici bir sorun oluştu. Lütfen biraz sonra tekrar deneyin.",
+          code: "PROVIDER_UNAVAILABLE",
+        },
+        error.status >= 500 ? error.status : 503,
+      );
+    }
+    return bffJson({ error: CUSTOMER_MESSAGES.unavailable }, 503);
   }
-  return bffJson({ error: CUSTOMER_MESSAGES.unavailable }, 503);
+  return bffJson(
+    {
+      error:
+        "Bağlantı hatası oluştu. Sepetiniz ve siparişiniz korunur; lütfen tekrar deneyin.",
+      code: "CONNECTION_ERROR",
+    },
+    503,
+  );
 }
 
 export type CreatedCheckoutOrder = {
@@ -262,26 +307,46 @@ export async function initializePaymentForCheckout(input: {
     clientIp: input.clientIp,
   });
 
+  // Already paid — never treat processing as success.
   if (initialized.status === "paid") {
     return { status: "paid", orderId: input.orderId };
+  }
+  if (initialized.status === "processing") {
+    if (!isAllowedIyzicoCheckoutUrl(initialized.paymentPageUrl)) {
+      return bffJson(
+        {
+          error:
+            "Ödeme sayfası alınamadı. Lütfen biraz sonra tekrar deneyin.",
+          code: "PAYMENT_PAGE_UNAVAILABLE",
+        },
+        502,
+      );
+    }
+    return {
+      status: "processing",
+      paymentPageUrl: initialized.paymentPageUrl,
+      orderId: input.orderId,
+    };
   }
   if (initialized.status === "failed") {
     return bffJson(
       {
         error: "Ödeme başlatılamadı. Lütfen tekrar deneyin.",
+        code: "PAYMENT_INIT_FAILED",
         status: "failed",
       },
       502,
     );
   }
-  if (!isAllowedIyzicoCheckoutUrl(initialized.paymentPageUrl)) {
-    return bffJson({ error: CUSTOMER_MESSAGES.unavailable }, 502);
-  }
-  return {
-    status: initialized.status,
-    paymentPageUrl: initialized.paymentPageUrl,
-    orderId: input.orderId,
-  };
+  return bffJson(
+    {
+      error:
+        "Ödeme durumu beklenmeyen bir yanıt verdi. Lütfen sipariş durumunu kontrol edin.",
+      code: "PAYMENT_UNEXPECTED_STATUS",
+      status: initialized.status,
+    },
+    502,
+  );
 }
 
 export function attachCheckoutCookies(

@@ -3,6 +3,7 @@ export type CheckoutViewKind =
   | "failed"
   | "pending"
   | "awaiting_transfer"
+  | "manual_review"
   | "unknown";
 
 export function checkoutViewKindFromPaymentStatus(
@@ -18,8 +19,37 @@ export function checkoutViewKindFromPaymentStatus(
   ) {
     return "awaiting_transfer";
   }
+  // processing is never success — still waiting / mid-checkout.
   if (status === "pending" || status === "processing") return "pending";
   return "unknown";
+}
+
+/**
+ * Refine unpaid views with Tervona canRetryPayment.
+ * Manual review: unpaid + not retryable + still pending/processing.
+ */
+export function refineCheckoutViewKind(input: {
+  paymentStatus: string | undefined;
+  canRetryPayment?: boolean;
+  hasBankTransfer?: boolean;
+}): CheckoutViewKind {
+  let kind = checkoutViewKindFromPaymentStatus(input.paymentStatus);
+  if (input.hasBankTransfer && kind === "pending") {
+    kind = "awaiting_transfer";
+  }
+  if (
+    kind === "paid" ||
+    kind === "awaiting_transfer" ||
+    kind === "unknown" ||
+    input.canRetryPayment === true
+  ) {
+    return kind;
+  }
+  const status = (input.paymentStatus ?? "").toLowerCase();
+  if (status === "pending" || status === "processing") {
+    return "manual_review";
+  }
+  return kind;
 }
 
 /** Query `payment=` is never authority. Kept so callers pass it explicitly. */
@@ -29,6 +59,7 @@ export function ignoreQueryPayment(value?: string | null): void {
 
 export function shouldClearCart(kind: CheckoutViewKind): boolean {
   // Card: clear when paid. Havale: clear once awaiting_transfer (stock held).
+  // processing / manual_review / failed never clear the cart as paid.
   return kind === "paid" || kind === "awaiting_transfer";
 }
 

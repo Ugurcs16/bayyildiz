@@ -367,13 +367,25 @@ export function CheckoutForm() {
         return;
       }
 
-      if (body.paymentPageUrl) {
+      // processing is mid-checkout — never treat as paid success.
+      if (body.status === "processing" && body.paymentPageUrl) {
         holdLock = true;
         window.location.assign(body.paymentPageUrl);
         return;
       }
 
-      setError("Ödeme sayfası alınamadı. Lütfen tekrar deneyin.");
+      if (body.code === "PAYMENT_MANUAL_REVIEW") {
+        setError(
+          body.error ||
+            "Ödemeniz manuel incelemede. Lütfen tekrar ödeme yapmayın.",
+        );
+        return;
+      }
+
+      setError(
+        body.error ||
+          "Ödeme sayfası alınamadı. Lütfen tekrar deneyin. Ödeme başarılı sayılmaz.",
+      );
     } catch {
       setError("Bağlantı hatası. Sepetiniz korundu; lütfen tekrar deneyin.");
     } finally {
