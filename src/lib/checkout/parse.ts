@@ -2,7 +2,6 @@ import { bffError, bffJson } from "@/lib/customer/bff";
 import { CUSTOMER_MESSAGES } from "@/lib/customer/messages";
 import type { CartLine } from "@/components/providers/cart-context";
 import { parseCouponCodeInput } from "@/lib/checkout/coupon";
-import { parseIdentityNumber } from "@/lib/checkout/identity-number";
 import {
   defaultCheckoutPaymentMethod,
   parseCheckoutPaymentMethod,
@@ -81,8 +80,6 @@ export type CheckoutPlaceInput = {
     postalCode?: string;
     country?: string;
   };
-  /** Required 11-digit TCKN for iyzico initialize (never logged). */
-  identityNumber: string;
   /** Optional client-generated attempt key for double-submit safety. */
   checkoutAttemptKey?: string;
   /** Defaults to card. bank_transfer rejected unless feature flag is on. */
@@ -156,15 +153,13 @@ export function parseCheckoutPlaceBody(
     return bffError(400);
   }
 
-  const identityNumber = parseIdentityNumber(body.identityNumber);
-  if (!identityNumber) {
-    return bffJson(
-      {
-        error: "T.C. Kimlik No gerekli (11 haneli).",
-        code: "IDENTITY_REQUIRED",
-      },
-      400,
-    );
+  // Reject legacy client identity fields — Tervona owns buyer identity for payments.
+  if (
+    body.identityNumber !== undefined ||
+    body.tckn !== undefined ||
+    body.tcKimlikNo !== undefined
+  ) {
+    return bffJson({ error: CUSTOMER_MESSAGES.invalidInput }, 400);
   }
 
   const neighborhood = requiredString(body.shippingAddress.neighborhood, 80) ?? undefined;
@@ -210,7 +205,6 @@ export function parseCheckoutPlaceBody(
       postalCode,
       country: "TR",
     },
-    identityNumber,
     checkoutAttemptKey,
     paymentMethod,
     ...(couponCode ? { couponCode } : {}),
@@ -219,41 +213,25 @@ export function parseCheckoutPlaceBody(
 
 export function parseInitializeBody(
   body: Record<string, unknown>,
-): { orderId?: string; identityNumber?: string } | Response {
+): { orderId?: string } | Response {
   if (
     body.amount !== undefined ||
     body.grandTotal !== undefined ||
     body.currency !== undefined ||
-    body.paymentStatus !== undefined
+    body.paymentStatus !== undefined ||
+    body.identityNumber !== undefined ||
+    body.tckn !== undefined ||
+    body.tcKimlikNo !== undefined
   ) {
     return bffJson({ error: CUSTOMER_MESSAGES.invalidInput }, 400);
   }
 
-  let identityNumber: string | undefined;
-  if (
-    body.identityNumber !== undefined &&
-    body.identityNumber !== null &&
-    body.identityNumber !== ""
-  ) {
-    const parsed = parseIdentityNumber(body.identityNumber);
-    if (!parsed) {
-      return bffJson(
-        {
-          error: "T.C. Kimlik No gerekli (11 haneli).",
-          code: "IDENTITY_REQUIRED",
-        },
-        400,
-      );
-    }
-    identityNumber = parsed;
-  }
-
   if (body.orderId === undefined || body.orderId === null || body.orderId === "") {
-    return { identityNumber };
+    return {};
   }
   const orderId = parseUuid(body.orderId);
   if (!orderId) {
     return bffError(400);
   }
-  return { orderId, identityNumber };
+  return { orderId };
 }

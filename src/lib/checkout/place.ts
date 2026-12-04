@@ -51,15 +51,6 @@ export function checkoutErrorResponse(error: unknown): NextResponse {
     }
     if (error.status === 400) {
       const remote = (error.remoteMessage ?? "").toLowerCase();
-      if (remote.includes("identity") || remote.includes("tckn")) {
-        return bffJson(
-          {
-            error: "T.C. Kimlik No gerekli (11 haneli).",
-            code: "IDENTITY_REQUIRED",
-          },
-          400,
-        );
-      }
       if (remote.includes("already in progress")) {
         return bffJson(
           {
@@ -259,7 +250,6 @@ export function rejectCouponAmountMismatch(input: {
 
 export async function initializePaymentForCheckout(input: {
   orderId: string;
-  identityNumber: string;
   sessionToken: string | null;
   clientIp?: string;
 }): Promise<
@@ -268,7 +258,6 @@ export async function initializePaymentForCheckout(input: {
 > {
   const initialized = await tervonaInitializeCheckoutPayment({
     orderId: input.orderId,
-    identityNumber: input.identityNumber,
     sessionToken: input.sessionToken,
     clientIp: input.clientIp,
   });

@@ -115,7 +115,6 @@ export async function POST(request: Request) {
 
     const paid = await initializePaymentForCheckout({
       orderId: created.orderId,
-      identityNumber: parsed.identityNumber,
       sessionToken: await readCustomerSessionToken(),
       clientIp: trustedClientIp(request),
     });
@@ -132,7 +131,7 @@ export async function POST(request: Request) {
     return attachCheckoutCookies(response, created);
   } catch (error) {
     const failure = checkoutErrorResponse(error);
-    // Persist idempotency + access even when initialize throws (e.g. missing TCKN upstream).
+    // Persist idempotency + access even when initialize throws after order create.
     if (created) {
       return attachCheckoutCookies(failure, created);
     }

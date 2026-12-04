@@ -349,7 +349,6 @@ export async function tervonaCreateStorefrontOrder(input: {
 
 export async function tervonaInitializeCheckoutPayment(input: {
   orderId: string;
-  identityNumber: string;
   sessionToken?: string | null;
   clientIp?: string;
 }): Promise<TervonaInitializePaymentResponse> {
@@ -359,7 +358,6 @@ export async function tervonaInitializeCheckoutPayment(input: {
       method: "POST",
       body: {
         orderId: input.orderId,
-        identityNumber: input.identityNumber,
       },
       sessionToken: input.sessionToken,
       clientIp: input.clientIp,

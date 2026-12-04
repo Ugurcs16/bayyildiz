@@ -15,10 +15,6 @@ import type { DiscountPreviewSuccess } from "@/lib/checkout/coupon";
 import { normalizeCouponCode } from "@/lib/checkout/coupon";
 import { isHavaleEftEnabledClient } from "@/lib/checkout/features";
 import { previewHavaleDiscount } from "@/lib/checkout/havale-discount";
-import {
-  isValidIdentityNumber,
-  normalizeIdentityNumber,
-} from "@/lib/checkout/identity-number";
 import { formatTryFromKurus, tryAmountToKurus } from "@/lib/checkout/money";
 import {
   defaultCheckoutPaymentMethod,
@@ -61,7 +57,6 @@ export function CheckoutForm() {
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [identityNumber, setIdentityNumber] = useState("");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
   const [district, setDistrict] = useState("");
@@ -252,12 +247,6 @@ export function CheckoutForm() {
     event.preventDefault();
     if (checkoutPlaceInFlight || lock.current || submitting || empty) return;
 
-    const tckn = normalizeIdentityNumber(identityNumber);
-    if (!isValidIdentityNumber(tckn)) {
-      setError("T.C. Kimlik No 11 haneli olmalıdır.");
-      return;
-    }
-
     if (couponInput.trim() && !appliedCoupon) {
       setCouponError("İndirim kodunu uygulamadan ödemeye geçilemez.");
       return;
@@ -294,7 +283,6 @@ export function CheckoutForm() {
 
     const payload = {
       items,
-      identityNumber: tckn,
       checkoutAttemptKey,
       paymentMethod: effectiveMethod,
       ...(appliedCode ? { couponCode: appliedCode } : {}),
@@ -697,32 +685,6 @@ export function CheckoutForm() {
                   />
                 </div>
               </div>
-              <div>
-                <label htmlFor="co-tckn" className="text-sm font-semibold text-[var(--color-espresso)]">
-                  T.C. Kimlik No
-                </label>
-                <input
-                  id="co-tckn"
-                  name="identityNumber"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  required
-                  maxLength={11}
-                  pattern="[0-9]{11}"
-                  value={identityNumber}
-                  onChange={(e) =>
-                    setIdentityNumber(normalizeIdentityNumber(e.target.value).slice(0, 11))
-                  }
-                  className={fieldClass}
-                  placeholder="11 haneli kimlik numarası"
-                  aria-describedby="co-tckn-hint"
-                />
-                <p id="co-tckn-hint" className="mt-2 text-xs text-[var(--color-taupe-muted)]">
-                  Ödeme sağlayıcısı için zorunludur. Sadece bu işlemde kullanılır; adreste
-                  saklanmaz.
-                </p>
-              </div>
-
               <div className="border-b border-black/[0.06] pb-2 pt-2">
                 <h2 className="text-sm font-semibold uppercase tracking-widest text-[var(--color-taupe-muted)]">
                   Teslimat

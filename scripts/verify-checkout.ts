@@ -8,11 +8,6 @@ import {
   retainIdempotencyAfterInitializeFailure,
   resolveCheckoutIdempotencyKey,
 } from "../src/lib/checkout/idempotency-key.ts";
-import {
-  isValidIdentityNumber,
-  normalizeIdentityNumber,
-  parseIdentityNumber,
-} from "../src/lib/checkout/identity-number.ts";
 import { isAllowedIyzicoCheckoutUrl } from "../src/lib/checkout/iyzico-url.ts";
 import {
   checkoutViewKindFromPaymentStatus,
@@ -34,8 +29,6 @@ const PRODUCT_K3 = "885c8d7b-0000-4000-8000-000000000001";
 const PRODUCT_S1 = "c3fb28dd-0000-4000-8000-000000000002";
 const VARIANT_K3_40 = "919fc9c8-0000-4000-8000-000000000040";
 const VARIANT_S1_40 = "7593648f-0000-4000-8000-000000000041";
-
-const VALID_TCKN = "10000000146";
 
 function testGuestAndAuthLookup() {
   assert(guestLookupMatchesCookie(null, COOKIE), "guest cookie without query");
@@ -118,47 +111,13 @@ function testBffSecretNotInClient() {
   }
 }
 
-/** A) Missing TCKN blocked before order/payment initialize. */
-function testMissingTcknBlocked() {
-  assert(!isValidIdentityNumber(""), "empty invalid");
-  assert(!isValidIdentityNumber("123"), "short invalid");
-  assert(!parseIdentityNumber("1234567890"), "10 digits null");
-  assert(!parseIdentityNumber("123456789012"), "12 digits null");
-  assert(!parseIdentityNumber("abcdefghijk"), "letters null");
-
-  const parseSrc = readFileSync("src/lib/checkout/parse.ts", "utf8");
-  assert(parseSrc.includes("IDENTITY_REQUIRED"), "server parse code IDENTITY_REQUIRED");
-  assert(
-    /const identityNumber = parseIdentityNumber\(body\.identityNumber\);/.test(parseSrc),
-    "place body requires identityNumber",
-  );
-  assert(
-    /if \(!identityNumber\) \{\s*return bffJson/.test(parseSrc),
-    "missing TCKN returns before order create",
-  );
-
+/** A) Individual checkout must not collect or require TCKN. */
+function testTcknRemovedFromCheckout() {
   const form = readFileSync("src/components/checkout/CheckoutForm.tsx", "utf8");
-  assert(
-    form.includes("if (!isValidIdentityNumber(tckn))"),
-    "client blocks submit without valid TCKN",
-  );
-}
-
-/** B) Valid TCKN reaches trusted server-side initialize payload. */
-function testValidTcknInPlacePayload() {
-  assert(
-    parseIdentityNumber(" 1000 0000 146 ") === VALID_TCKN,
-    "normalized identityNumber",
-  );
-  assert(
-    normalizeIdentityNumber("1000 0000 146") === VALID_TCKN,
-    "normalize strips spaces",
-  );
-  assert(isValidIdentityNumber(VALID_TCKN), "valid 11 digits");
-
-  const form = readFileSync("src/components/checkout/CheckoutForm.tsx", "utf8");
-  assert(form.includes("identityNumber: tckn"), "form sends identityNumber");
-  assert(form.includes("T.C. Kimlik No"), "form labels TCKN");
+  assert(!form.includes("T.C. Kimlik No"), "form must not label TCKN");
+  assert(!form.includes("identityNumber"), "form must not send identityNumber");
+  assert(!form.includes("co-tckn"), "form must not render TCKN field");
+  assert(!/isValidIdentityNumber|normalizeIdentityNumber/.test(form), "form must not validate TCKN");
   assert(!/\bconsole\.(log|info|debug)\b/.test(form), "form must not log");
   assert(
     form.includes("let checkoutPlaceInFlight = false"),
@@ -174,20 +133,48 @@ function testValidTcknInPlacePayload() {
     "form distinguishes in-progress payment from stock 409",
   );
 
+  const parseSrc = readFileSync("src/lib/checkout/parse.ts", "utf8");
+  assert(!parseSrc.includes("IDENTITY_REQUIRED"), "parse must not require IDENTITY_REQUIRED");
+  assert(
+    !parseSrc.includes("parseIdentityNumber"),
+    "parse must not import identityNumber helper",
+  );
+  assert(
+    /body\.identityNumber !== undefined/.test(parseSrc),
+    "place/initialize reject legacy identityNumber fields",
+  );
+
   const client = readFileSync("src/lib/tervona/customer-client.ts", "utf8");
   assert(
-    /identityNumber:\s*input\.identityNumber/.test(client),
-    "initialize posts identityNumber to Tervona",
+    /body:\s*\{\s*orderId:\s*input\.orderId,\s*\}/.test(client),
+    "initialize posts only { orderId } to Tervona",
+  );
+  assert(
+    !/identityNumber:\s*input\.identityNumber/.test(client),
+    "initialize must not post identityNumber",
   );
 
   const place = readFileSync("src/lib/checkout/place.ts", "utf8");
   assert(
-    place.includes("identityNumber: input.identityNumber"),
-    "place initialize receives identityNumber",
+    !place.includes("identityNumber: input.identityNumber"),
+    "place initialize must not forward identityNumber",
   );
   assert(
     place.includes("PAYMENT_IN_PROGRESS"),
     "place maps in-flight initialize to PAYMENT_IN_PROGRESS",
+  );
+
+  const initRoute = readFileSync(
+    "src/app/api/checkout/payments/initialize/route.ts",
+    "utf8",
+  );
+  assert(
+    !initRoute.includes("IDENTITY_REQUIRED"),
+    "initialize route must not require TCKN",
+  );
+  assert(
+    !initRoute.includes("identityNumber:"),
+    "initialize route must not pass identityNumber",
   );
 }
 
@@ -377,8 +364,7 @@ function main() {
   testStockKind();
   testHmacMatchesTervonaFormula();
   testBffSecretNotInClient();
-  testMissingTcknBlocked();
-  testValidTcknInPlacePayload();
+  testTcknRemovedFromCheckout();
   testInitializeFailureReusesOrder();
   testColorwayIsolation();
   testStaleAndDesyncedColorwayRejected();

@@ -37,8 +37,7 @@ export default function PrivacyPage() {
           <li>Sipariş içeriği, tutar, sipariş numarası ve durumu</li>
           <li>Ödeme işlemi / referans / durum bilgileri</li>
           <li>
-            Ödeme için gerekli kimlik bilgisi (T.C. Kimlik No), ödeme
-            altyapısının gereksinimi doğrultusunda
+            Kurumsal fatura talep edilirse vergi / fatura bilgileri
           </li>
           <li>
             Sitenin çalışması için gerekli temel teknik / güvenlik kayıtları
